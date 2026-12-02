@@ -3872,7 +3872,7 @@ const App = (() => {
     const key = `${state.page}:${table?.id || ""}:${sessionId}`;
     const scope = state.authToken || table?.qr_code || "";
     const connected = state.page === "client" ? state.clientRealtimeConnected : state.adminChats.get(String(sessionId))?.connected;
-    const interval = connected && document.hidden ? 5000 : CHAT_SYNC_INTERVAL_MS;
+    const interval = connected ? (document.hidden ? 15000 : 5000) : CHAT_SYNC_INTERVAL_MS;
     if (periodic && state.readBudget?.due("chat:"+key,interval,scope) === false) return Promise.resolve(false);
     const active = chatReads.get(key);
     if (active) { if (!periodic) active.pending = true; return active.promise; }
@@ -4501,7 +4501,7 @@ const App = (() => {
       if (state.currentTable?.id !== tableId || !state.currentSession) return;
       void loadChatMessages(undefined,undefined,{periodic});
       const scope = state.authToken || state.currentTable?.qr_code || "";
-      const interval = state.clientRealtimeConnected && document.hidden ? 5000 : SYNC_INTERVAL_MS;
+      const interval = state.clientRealtimeConnected ? (document.hidden ? 15000 : 5000) : SYNC_INTERVAL_MS;
       if (periodic && state.readBudget?.due("client-snapshot:"+tableId,interval,scope) === false) return;
       if (state.clientSyncBusy) { if (!periodic) refreshPending = true; return; }
       state.clientSyncBusy = true;
@@ -5100,11 +5100,11 @@ const App = (() => {
     state.adminPollTimer = setInterval(() => {
       const healthy = state.adminDataConnected === true && state.adminBroadcastConnected === true;
       const scope = state.authToken || "";
-      const snapshotInterval = healthy ? (document.hidden ? 15000 : 5000) : SYNC_INTERVAL_MS;
+      const snapshotInterval = healthy ? (document.hidden ? 30000 : 15000) : SYNC_INTERVAL_MS;
       if (navigator.onLine && state.readBudget?.due("admin-snapshot",snapshotInterval,scope) !== false) {
         void refreshAdminNow({periodic:true});
       }
-      const coreInterval = healthy ? (document.hidden ? 60000 : 15000) : 5000;
+      const coreInterval = healthy ? (document.hidden ? 120000 : 60000) : 5000;
       if (navigator.onLine && Date.now()-Number(state.coreRefreshedAt || 0) >= coreInterval
           && state.readBudget?.due("core",coreInterval,scope) !== false) {
         void refreshCoreNow({periodic:true});
@@ -13981,17 +13981,32 @@ const App = (() => {
 
   const mergeUsers = (...collections) => {
     const usersById = new Map();
-    collections.flat().filter((user) => user?.id).forEach((user) => usersById.set(String(user.id), user));
+    const rows = collections.flat().filter((user) => user?.id);
+    const developerIds = new Set(rows.filter((user) => user.is_developer === true).map((user) => String(user.id)));
+    let removedPin = false;
+    developerIds.forEach((id) => {
+      if (Object.hasOwn(state.userCredentialPins, id)) {
+        delete state.userCredentialPins[id];
+        removedPin = true;
+      }
+    });
+    if (removedPin) persistUserCredentialPins();
+    rows.forEach((user) => {
+      if (!developerIds.has(String(user.id)) || state.currentUser?.is_developer === true) {
+        usersById.set(String(user.id), developerIds.has(String(user.id)) ? { ...user, is_developer: true } : user);
+      }
+    });
     return sortUsers([...usersById.values()]);
   };
 
   const persistUsersCache = () => {
     try {
-      localStorage.setItem(USER_LIST_CACHE_KEY, JSON.stringify(state.users));
+      localStorage.setItem(USER_LIST_CACHE_KEY, JSON.stringify(mergeUsers(state.users).filter((user) => user.is_developer !== true)));
     } catch (error) { /* La lista remota sigue siendo la fuente principal. */ }
   };
 
   const persistUserCredentialPins = () => {
+    [...state.users, state.currentUser].filter((user) => user?.is_developer === true).forEach((user) => delete state.userCredentialPins[user.id]);
     try {
       localStorage.setItem(USER_CREDENTIALS_CACHE_KEY, JSON.stringify(state.userCredentialPins));
     } catch (error) { /* La credencial puede copiarse durante esta sesión. */ }
@@ -14028,7 +14043,7 @@ const App = (() => {
   const shareUserCredentials = async (id) => {
     if (!isBoss()) return;
     const user = state.users.find((entry) => String(entry.id) === String(id));
-    if (!user) return;
+    if (!user || user.is_developer === true) return;
     const pin = String(state.userCredentialPins[user.id] || "");
     if (!pin) {
       editUser(user.id);
@@ -14059,11 +14074,12 @@ const App = (() => {
   const loadUsers = async () => {
     const cachedUsers = readLocalJson(USER_LIST_CACHE_KEY, []);
     const fallbackUsers = mergeUsers(Array.isArray(cachedUsers) ? cachedUsers : [], state.users, state.currentUser ? [state.currentUser] : []);
+    state.users = fallbackUsers;
+    if (Array.isArray(cachedUsers) && cachedUsers.some((user) => user?.is_developer === true)) persistUsersCache();
     if (!isBoss()) {
       state.users = mergeUsers(state.currentUser ? [state.currentUser] : []);
       return;
     }
-    state.users = fallbackUsers;
     renderUsers();
     let remoteUsers = [];
     try {
@@ -14080,6 +14096,8 @@ const App = (() => {
   };
 
   const renderUsers = () => {
+    const developerIds = new Set(state.users.filter((user) => user.is_developer === true).map((user) => String(user.id)));
+    state.users = state.users.filter((user) => state.currentUser?.is_developer === true || !developerIds.has(String(user.id)));
     const list = $("#usersList");
     if (!list) return;
     const renderSignature = JSON.stringify(state.users.map((user) => [user.id, user.full_name, user.username, user.role, user.is_active, user.permissions, Boolean(state.userCredentialPins[user.id])]));
@@ -14127,7 +14145,7 @@ const App = (() => {
   const toggleUserAccess = async (id, nextActive, control) => {
     if (!isBoss()) return;
     const user = state.users.find((entry) => String(entry.id) === String(id));
-    if (!user || (user.is_active !== false) === nextActive) return;
+    if (!user || (user.is_developer === true && state.currentUser?.is_developer !== true) || (user.is_active !== false) === nextActive) return;
     if (String(user.id) === String(state.currentUser?.id) && !nextActive) {
       if (control) control.checked = true;
       toast("No puedes quitar tu propio acceso mientras esta sesión está abierta.", "error", "disable-current-user");
@@ -14169,6 +14187,8 @@ const App = (() => {
   const saveUser = async (form) => {
     if (!isBoss()) return;
     const isEditing = Boolean(form.user_id.value);
+    const previousUser = state.users.find((user) => String(user.id) === String(form.user_id.value));
+    if (isEditing && (!previousUser || (previousUser.is_developer === true && state.currentUser?.is_developer !== true))) return;
     const fullName = form.full_name.value.trim();
     const username = form.username.value.trim().toLowerCase();
     const pin = form.pin.value.trim();
@@ -14212,7 +14232,10 @@ const App = (() => {
       return;
     }
     state.users = mergeUsers(state.users.map((user) => String(user.id) === String(saved.id) ? saved : user), [saved]);
-    if (pin) {
+    if (saved.is_developer === true) {
+      delete state.userCredentialPins[saved.id];
+      persistUserCredentialPins();
+    } else if (pin) {
       state.userCredentialPins[saved.id] = pin;
       persistUserCredentialPins();
     }
@@ -14236,11 +14259,11 @@ const App = (() => {
     if (!isBoss()) return;
     const user = state.users.find((entry) => entry.id === id);
     const form = $("#userForm");
-    if (!user || !form) return;
+    if (!user || !form || (user.is_developer === true && state.currentUser?.is_developer !== true)) return;
     form.user_id.value = user.id;
     form.full_name.value = user.full_name || "";
     form.username.value = user.username || "";
-    form.pin.value = state.userCredentialPins[user.id] || "";
+    form.pin.value = user.is_developer === true ? "" : state.userCredentialPins[user.id] || "";
     form.pin.type = "password";
     form.pin.placeholder = form.pin.value ? "PIN actual guardado en este equipo" : "Dejar vacío para conservar";
     const pinToggle = form.querySelector("[data-toggle-user-pin]");
@@ -14263,7 +14286,7 @@ const App = (() => {
   const deleteUser = async (id) => {
     if (!canDeleteRecords()) return;
     const user = state.users.find((entry) => entry.id === id);
-    if (!user) return;
+    if (!user || (user.is_developer === true && state.currentUser?.is_developer !== true)) return;
     if (String(user.id) === String(state.currentUser?.id)) {
       toast("No puedes eliminar el usuario con el que tienes la sesion abierta.", "error", "delete-current-user");
       return;
