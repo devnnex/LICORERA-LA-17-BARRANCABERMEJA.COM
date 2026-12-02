@@ -7337,6 +7337,14 @@ const App = (() => {
     const metrics = $("#inventoryMetrics");
     const list = $("#inventoryList");
     if (!metrics || !list) return;
+    renderInventoryCategoryFilter();
+    const signature = JSON.stringify([state.items, state.categories, state.inventoryMeta,
+      state.inventorySearch, state.inventoryStatusFilter, state.inventoryCategoryFilter]);
+    if (signature === state.inventoryRenderSignature && list.firstElementChild) {
+      renderInventoryLiveCalculation();
+      return;
+    }
+    state.inventoryRenderSignature = signature;
     const summary = inventorySummary();
     metrics.innerHTML = `
       <article><span>${icon("package-check", 19)} Unidades</span><strong>${reportNumber(summary.units)}</strong><small>Existencia total registrada</small></article>
@@ -7344,7 +7352,6 @@ const App = (() => {
       <article><span>${icon("trending-up", 19)} Venta potencial</span><strong>${money(summary.saleValue)}</strong><small>Estimado al vender todo</small></article>
       <article class="${summary.low || summary.out ? "inventory-alert-metric" : ""}"><span>${icon("triangle-alert", 19)} Alertas</span><strong>${summary.low + summary.out}</strong><small>${summary.out} agotados · ${summary.low} por reponer</small></article>`;
 
-    renderInventoryCategoryFilter();
     const query = state.inventorySearch;
     const products = matchingProducts(query, { includeUnavailable: true })
       .filter((item) => state.inventoryStatusFilter === "all" || inventoryStatus(item) === state.inventoryStatusFilter)
