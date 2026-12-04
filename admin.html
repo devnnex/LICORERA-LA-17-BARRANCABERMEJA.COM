@@ -15,7 +15,7 @@
     <link rel="icon" href="pwa-icon.svg" id="appFavicon" type="image/svg+xml">
     <link rel="apple-touch-icon" href="pwa-icon.svg" id="appleTouchIcon">
     <script>
-      window.__APP_ASSET_VERSION__ = "20261202-developer-access-v1";
+      window.__APP_ASSET_VERSION__ = "20261203-drawer-scanner-v1";
       document.write(`<link rel="stylesheet" href="style.css?v=${window.__APP_ASSET_VERSION__}-mobile-menu-v4">`);
     </script>
     <link rel="stylesheet" href="menu-cards.css?v=20261019-visual-details-v1">
@@ -709,7 +709,7 @@
         </fieldset>
 
         <div class="barcode-sale-entry" id="barcodeSaleEntry" hidden>
-          <label>Código de barras<input id="barcodeSaleInput" type="text" maxlength="80" autocomplete="off" placeholder="Escanea con la pistola y presiona Enter" aria-describedby="barcodeSaleStatus"></label>
+          <label>Código de barras<input id="barcodeSaleInput" type="text" maxlength="80" autocomplete="off" placeholder="Escanea el código del producto" aria-describedby="barcodeSaleStatus"></label>
           <small id="barcodeSaleStatus" role="status" aria-live="polite"></small>
         </div>
         <div class="payment-sale-lines" id="paymentSaleLines"></div>

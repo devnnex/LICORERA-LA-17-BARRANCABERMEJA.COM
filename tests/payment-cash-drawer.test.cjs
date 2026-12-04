@@ -18,7 +18,7 @@ const setup=(method,closed=true,device='bridge')=>{
   flushDurableWrites:async()=>true,persistCheckoutAtomically:async project=>{project();return true;},
   persistInvoiceHistory(){},readAppsScriptOutbox:()=>[],writeAppsScriptOutbox:async()=>true,flushAppsScriptOutbox(){},
   $:()=>({close(){calls.push('dialog-close');}}),$$:()=>buttons,
-  window:{posCashDrawer:device==='bridge'?{open:async()=>{calls.push('drawer');return true;}}:null,open:()=>({close(){calls.push('popup-close');}})},
+  window:{setTimeout,clearTimeout,posCashDrawer:device==='bridge'?{open:async()=>{calls.push('drawer');return true;}}:null,open:()=>({close(){calls.push('popup-close');}})},
   navigator:{userAgent:device==='mobile'?'Android':'Windows',onLine:true},setTimeout:callback=>callback(),
   cashDrawerRequest:async()=>{if(device==='controller')return {settings:{printer:'POS'},printers:['POS']};throw Error('No local drawer');},
   sendCashDrawerPulse:async()=>{calls.push('drawer');return true;},
